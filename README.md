@@ -64,7 +64,7 @@ A portable, audiophile-grade standalone music player, high-resolution USB DAC st
 - **Visuals, Lyrics & Reactive Lighting:**
   - **4-Page Player HUD:** Album art, technical metadata, synchronized LRC lyrics, and library explorer.
   - **Monochrome Dithering:** Tiny JPEG decompressor (`tjpgd`) with Atkinson and Floyd-Steinberg error diffusion for 1-bit OLEDs.
-  - **8 Visualizer Modes:** Analog needle VU meter (ANSI C16.5 ballistics), dual horizontal bar VU, turntable VU, spectrometer, waveform, and plasma.
+  - **10 Visualizer Modes:** Analog needle VU meter (ANSI C16.5 ballistics), dual horizontal bar VU, VU spectrometer, vinyl turntable, cassette player, CD player, bar spectrum, waveform, plasma, and starfield.
   - **Music-Reactive WS2812 RGB LED (50 FPS):** Vocal Lightning, Bass Pulse, Spectrum Hue, and vocal formant tracking.
 - **Hardware Acceleration (ESP32-S3):**
   - **SIMD PIE LX7:** 128-bit vector instructions for volume scaling, stereo downmix, and buffer clears.
@@ -244,7 +244,7 @@ Q-Tunes boots into a 4-item scroll window styled in the Q-Watch OS design langua
 2. **Spectrum Visualizer:** Full-screen 60 FPS real-time audio visualization with 5-second auto-hiding top HUD.
 3. **Wi-Fi Audio Stream:** Standalone DLNA / UPnP MediaRenderer receiver with live IP address display and Web Remote HUD.
 4. **Equalizer (DSP):** 5-band vertical slider HUD, instant preset switcher (`FLAT`, `BASS BOOST`, `VOCAL`, `CLUB`), and Jan Meier headphone crossfeed.
-5. **AI Companion (DJ Neko & Mochi):** Live interactive pet with 65 authentic `.anim` expressions, audio reactivity, voice commands, and Gemini 3.5 cloud reasoning.
+5. **AI Companion (Mochi & DJ Neko):** Live interactive pet with 65 authentic `.anim` expressions, audio reactivity, real PCM16 voice capture, 16 device tools, and zero-quota web search.
 6. **RGB Light Effects:** 7 music-reactive modes (including Vocal Lightning and Bass Pulse) with adjustable brightness and sensitivity.
 7. **Settings:** Wi-Fi control, Wi-Fi network stats, Audio Output selector, CPU Speed governor (`[240M]`, `[160M]`, `[80M]`, `[AUTO]`), RGB backlight, and AI companion switcher.
 8. **Hardware Diagnostics:** Interactive 13-point diagnostic suite including AI & Gemini Check, Dual Speaker Channel Isolation, and FiiO KA11 DAC test.
@@ -267,7 +267,7 @@ Q-Tunes boots into a 4-item scroll window styled in the Q-Watch OS design langua
 | **Now Playing** | UP / DOWN (Short) | Previous / Next track |
 | **Now Playing** | UP / DOWN (Hold >650ms) | Digital volume adjust (with pop-up volume bar) |
 | **Now Playing** | CANCEL (Short) | Return to library browser |
-| **Visualizer** | UP / DOWN (Short) | Cycle 8 visualizer presets |
+| **Visualizer** | UP / DOWN (Short) | Cycle 10 visualizer presets |
 | **Visualizer** | OK / SEL (Hold >650ms) | Cycle sensitivity (`LOW` → `NORM` → `HIGH`) |
 | **Visualizer** | Any Button | Reveal top HUD (auto-hides after 5 seconds) |
 | **Equalizer (DSP)**| UP / DOWN (Short) | Adjust active band gain (-12 dB to +12 dB) |
