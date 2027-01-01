@@ -5,7 +5,7 @@
 [![Verification](https://img.shields.io/badge/Verification%20Suite-33%2F33%20PASSED%20(100%25)-success.svg)](tests/test_suite.py)
 [![Audio Engine](https://img.shields.io/badge/Audio-WAV%20%7C%20FLAC%20%7C%20MP3%20%7C%20M4A%2FAAC-red.svg)]()
 [![USB Host](https://img.shields.io/badge/USB%20DAC-FiiO%20KA11%20UAC%201.0%2F2.0-blueviolet.svg)]()
-[![AI Companion](https://img.shields.io/badge/AI%20Companion-Gemini%203.5%20%7C%20DJ%20Neko%20%26%20Mochi-brightgreen.svg)]()
+[![AI Companion](https://img.shields.io/badge/AI%20Companion-Gemini%20Flash--Lite%20%7C%20Mochi%20%26%20DJ%20Neko-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-green.svg)]()
 
 A portable, audiophile-grade standalone music player, high-resolution USB DAC streamer, Wi-Fi DLNA/UPnP network renderer, and intelligent dual-personality AI companion built on the **ESP32-S3 SuperMini** platform. Q-Tunes inherits proven electrical pinout, power, and layout standards from the **Q-Watch** architecture while delivering uncompromised hardware-accelerated digital audio playback.
@@ -56,7 +56,7 @@ A portable, audiophile-grade standalone music player, high-resolution USB DAC st
   - **DJ Neko:** Audiophile cat persona with animated headphones, BPM head-bobbing, and frequency-reactive ears/whiskers.
   - **Classic Mochi:** The energetic Dasai companion pet from Q-Watch.
   - **65 Authentic `.anim` Faces:** Preloaded into PSRAM from microSD for glitch-free concurrent audio streaming.
-  - **Google Gemini 3.5 API Integration:** Full device awareness (volume, EQ, tracks, battery) with ~4s low-latency cloud responses and zero-churn persistent worker tasks.
+  - **Google Gemini Multimodal Voice & Tool Engine:** Real INMP441 PCM16 WAV upload via PSRAM (14.7 kHz mono, silence trim + peak normalization), Flash-Lite-first model rotation with cooldowns, 16 Q-Tune-tuned tools (multi-tool up to 4/turn), rolling 4-turn memory, NVS notes, offline fast-path, sleep timer, and zero-quota DuckDuckGo + Google News RSS `web_search` fallback.
 - **Wi-Fi Streaming & DLNA / UPnP MediaRenderer:**
   - UPnP `AVTransport:1` and `RenderingControl:1` compliance with SSDP discovery.
   - 384 KB PSRAM circular ring buffer with dedicated FreeRTOS Core 0 streaming task.
@@ -123,16 +123,16 @@ Q-Tunes implements a clean, decoupled 4-tier layered architecture for AI interac
                                             ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ Layer 2: Orchestration & State Machine Layer (GeminiClient)                            │
-│   • Telemetry Serialization: buildSystemStateJson() (track, volume, EQ, format, batt)  │
-│   • Dynamic Prompt Generator: buildPrompt() (persona guidelines, action syntax)        │
-│   • Action Dispatcher: executeAction() (EQ, track select, volume, animations)          │
-│   • Non-Blocking Mailbox Interface: askAsync(), pollAsyncResult(), cancelAsync()       │
+│   • Real Voice Capture: PSRAM 14.7 kHz PCM16 → trimmed/normalized WAV Base64           │
+│   • Pure-C++ JSON Parser: skips "thought":true, decodes UTF-8, up to 4 tool calls/turn │
+│   • 16 Q-Tune Tools, Offline Fast-Path, 4-Turn Memory (3m TTL) & NVS Notes (8 max)     │
+│   • Non-Blocking Mailbox Interface: askAsync(), askVoiceAsync(), pollAsyncResult()     │
 └───────────────────────────────────────────┬────────────────────────────────────────────┘
                                             │
                                             ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ Layer 3: Persistent Static Worker Layer (Zero Task Churn)                              │
-│   • Statically Pre-allocated BSS Stack (10,240 Bytes) & StaticTask_t TCB               │
+│   • Statically Pre-allocated BSS Stack (24,576 Bytes / 6,144 words) & StaticTask_t TCB │
 │   • Single Persistent Worker Daemon (gemini_worker) Pinned to Core 0                   │
 │   • FreeRTOS Direct-to-Task Notifications (xTaskNotifyGive / ulTaskNotifyTake)         │
 │   • 0% Heap Churn: Immune to FreeRTOS heap fragmentation on ESP32-S3                   │
@@ -142,9 +142,9 @@ Q-Tunes implements a clean, decoupled 4-tier layered architecture for AI interac
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ Layer 4: Network & Transport Engine Layer                                              │
 │   • Memory-Optimized TLS: WiFiClientSecure with skip CA cert validation & 18s timeout  │
-│   • Public DNS Fallback: Quad8 (8.8.8.8) + Cloudflare (1.1.1.1) alongside DHCP         │
-│   • Latency Optimization: thinkingLevel: MINIMAL cuts API delay to ~4.3s               │
-│   • Auto-Fallback & Quota Preservation: gemini-3.5-flash ──► gemini-3.5-flash-lite     │
+│   • Flash-Lite-First Rotation: 7-model fallback chain w/ 404/429/5xx cooldowns         │
+│   • Zero-Quota Web Search Fallback: DuckDuckGo Instant Answer + Google News RSS        │
+│   • Auto-Retry without tools on HTTP 400; silent/short clip skip (<350 ms)             │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -273,7 +273,8 @@ Q-Tunes boots into a 4-item scroll window styled in the Q-Watch OS design langua
 | **Equalizer (DSP)**| UP / DOWN (Short) | Adjust active band gain (-12 dB to +12 dB) |
 | **Equalizer (DSP)**| OK / SEL (Short) | Select next frequency band |
 | **Equalizer (DSP)**| OK / SEL (Hold >650ms) | Cycle EQ preset (`FLAT`, `BASS BOOST`, `VOCAL`, `CUSTOM`) |
-| **AI Companion** | OK / SEL (Short) | Activate INMP441 voice query / listen mode |
+| **AI Companion** | OK / SEL (Short) | Record voice (up to 3.8s; tap OK again to send early) |
+| **AI Companion** | CANCEL (Short) | Abort active listening / cloud request |
 | **AI Companion** | UP (Short) | Toggle active companion: **DJ Neko ⇄ Mochi** |
 | **AI Companion** | DOWN (Short) | Cycle visual rendering mode (`HYBRID` → `REACTIVE` → `ANIM`) |
 | **Any Screen** | CANCEL (Hold >650ms) | Global escape back to Main Menu |
@@ -321,24 +322,28 @@ Hold **OK / SEL (>650ms)** on the Now Playing screen to cycle across 4 dedicated
 ## AI Companion Subsystem (DJ Neko & Mochi)
 
 ### Personas
+- **Classic Mochi:** The iconic Dasai companion pet from Q-Watch — witty, warm, and tuned for crisp 128×64 OLED replies (≤75 chars, English + Hinglish).
 - **DJ Neko (Cat):** An audiophile feline companion wearing over-ear studio headphones. Features bass-reactive whiskers, tempo-synced head-bobbing, and twitching ears. Responds with playful charm, purrs, and meows.
-- **Classic Mochi:** The iconic Dasai companion pet from Q-Watch. Loyal, energetic, and full of character.
 
-### Google Gemini API Integration
-- **Context Serialization:** Real-time system state (volume, playback state, track name, EQ preset, battery level) is serialized and provided to Gemini in every prompt.
-- **Action Dispatcher:** Gemini can directly execute device actions:
-  - `PLAY_TRACK:<name>`, `PAUSE`, `RESUME`, `NEXT`, `PREV`, `SET_VOLUME:<0-100>`
-  - `SET_EQ:<preset>`, `SET_CROSSFEED:<mode>`, `SWITCH_OUTPUT:<SPEAKER|KA11>`
-  - `SWITCH_COMPANION:<CAT|MOCHI>`, `PLAY_SOUND:<MEOW|PURR|CHIRP>`, `PLAY_ANIM:<name>`
-- **Low-Latency Engine:** Uses `"thinkingConfig": {"thinkingLevel": "MINIMAL"}` to bypass prolonged cloud reasoning delays, delivering concise answers in ~4.3 seconds.
-- **Zero-Churn Persistent Worker:** Avoids runtime task allocation failures by utilizing a persistent, statically allocated FreeRTOS task on Core 0 signaled via direct-to-task notifications.
+### Voice Capture & Gemini Engine
+- **Real INMP441 Voice Recording:** Captures up to ~4.0 s of 14.7 kHz mono PCM16 into PSRAM (3:1 box-averaged from the live 44.1 kHz stream — zero I²S reinstall or FFT disruption), trims silence, applies peak normalization (up to 6×), and sends Base64 WAV `inline_data` directly to Gemini. Clips shorter than 350 ms or pure silence are skipped to save quota.
+- **16 Q-Tune-Tuned Function-Calling Tools** (multi-tool batching up to 4 calls/turn):
+  - **Playback & Audio:** `control_playback`, `set_volume` (absolute or relative delta), `set_eq` (8 presets), `set_crossfeed`, `set_output` (`SPEAKER` / `USB_DAC`)
+  - **Visuals & Persona:** `set_visualizer` (10 presets + `NEXT`), `set_led_mode` (7 modes), `set_companion` (`MOCHI` / `CAT`), `play_emotion` (65 `.anim` faces), `play_sfx` (`MEOW` / `PURR` / `CHIRP`)
+  - **Macros, Memory & Web:** `get_device_status`, `save_note` (NVS `mochi_notes`, max 8), `list_notes`, `activate_mode` (`CHILL`, `PARTY`, `FOCUS`, `SLEEP`, `BASS`), `set_sleep_timer`, `web_search`
+- **Quota Protection & Reliability:**
+  - **Flash-Lite-First Rotation:** `gemini-flash-lite-latest` → `gemini-3.5-flash-lite` → `gemini-2.5-flash-lite` → `gemini-3.5-flash` → `gemini-2.5-flash` → `gemini-flash-latest` → `gemini-2.0-flash`, with per-model 404/429/5xx cooldowns and auto-retry without `tools` on HTTP 400.
+  - **Offline Fast-Path:** Instant zero-network execution for common commands (`tryMatchFastAction`).
+  - **Zero-Quota Web Search:** `web_search` fetches live answers via DuckDuckGo Instant Answer + Google News RSS over HTTPS without burning Gemini grounding quota.
+  - **Rolling Memory:** 4-turn (8-message) conversation context with a 3-minute TTL plus persistent short notes in NVS.
+  - **Zero-Churn Persistent Worker:** Single statically allocated FreeRTOS worker task on Core 0 (`6,144` words / 24 KB BSS stack) signaled via direct-to-task notifications.
 
 ### Configuration
 Create a text file on the microSD card named `/gemini.txt` (or configure via Web Remote at `http://q-tunes.local/ai`):
 ```ini
 api_key = AIzaSyYourGeminiApiKeyHere
-model = gemini-3.5-flash
-companion = CAT
+model = gemini-flash-lite-latest
+companion = MOCHI
 ```
 
 ---
@@ -427,8 +432,8 @@ Q-Tune/
 4. (Optional) Create `/gemini.txt` at the root with your Gemini API key:
    ```ini
    api_key = AIzaSyYourApiKeyHere
-   model = gemini-3.5-flash
-   companion = CAT
+   model = gemini-flash-lite-latest
+   companion = MOCHI
    ```
 
 ### Firmware Compilation & Flashing
@@ -436,7 +441,7 @@ Install [PlatformIO Core](https://platformio.org/) or the VS Code PlatformIO ext
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/Q-Tune.git
+git clone https://github.com/Vivek-live-now/Q-Tune.git
 cd Q-Tune
 
 # 2. Build the firmware
@@ -456,7 +461,13 @@ pio device monitor -b 115200
 Q-Tunes includes an automated verification test suite verifying all 33 subsystem layers, including native C++ compilation of audio DSP, UAC USB Host, GDMA, and Gemini AI:
 
 ```bash
+# Run the 33-point verification suite
 python3 tests/test_suite.py
+
+# Compile & run the native C++ AI companion host tests (parser, tools, memory, fast-path, WAV Base64, DDG/RSS)
+g++ -std=c++17 -O2 -Iinclude -DHOST_TEST \
+  tests/test_ai_companion_host.cpp src/anim_engine.cpp src/ai_companion.cpp src/gemini_client.cpp \
+  -o tests/test_ai_companion_bin && ./tests/test_ai_companion_bin
 ```
 
 ```
