@@ -43,6 +43,16 @@ public:
     // Hardware microphone sampling (Retained for Diagnostics hardware test)
     void sampleMicrophone();
 
+    // Real PSRAM voice capture for Mochi / DJ Neko Gemini multimodal audio (14.7 kHz mono PCM16, 3:1 decimated)
+    static const size_t MAX_VOICE_SAMPLES = 14700 * 4; // ~4.0 seconds (117.6 KB in PSRAM)
+    static const uint32_t VOICE_SAMPLE_RATE = 14700;
+    void startVoiceRecording();
+    void stopVoiceRecording();
+    bool isVoiceRecording() const { return voiceRecording; }
+    const int16_t* getRecordedPcm() const { return voiceRecBuf; }
+    size_t getRecordedSampleCount() const { return voiceRecCount; }
+    void clearVoiceRecording();
+
     // Sensitivity adjustment & persistence
     VisualizerSensitivity getSensitivity() const { return sensitivity; }
     void setSensitivity(VisualizerSensitivity sens);
@@ -109,6 +119,11 @@ private:
     VisualizerSensitivity sensitivity;
     bool active;
     bool micHardwareInitialized;
+    bool voiceRecording;
+    int16_t* voiceRecBuf;
+    size_t voiceRecCount;
+    int32_t voiceDecimSum;
+    uint8_t voiceDecimCount;
     float peakLevel;
     float rmsLevel;
     float bassLevel;

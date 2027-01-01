@@ -201,29 +201,30 @@ int main() {
     geminiClient.begin();
     geminiClient.setApiKey("AIzaSyTestDummyKeyForVerification987");
     assert(geminiClient.hasApiKey() == true);
-    assert(strcmp(geminiClient.getModelName(), "gemini-3.5-flash") == 0);
-    assert(strcmp(geminiClient.getModelShortName(), "3.5-FL") == 0);
+    assert(strcmp(geminiClient.getModelName(), "gemini-flash-lite-latest") == 0);
+    assert(strcmp(geminiClient.getModelShortName(), "FL-LT") == 0);
     geminiClient.cycleModel();
     assert(strcmp(geminiClient.getModelName(), "gemini-3.5-flash-lite") == 0);
     assert(strcmp(geminiClient.getModelShortName(), "3.5-LT") == 0);
-    geminiClient.cycleModel();
-    assert(strcmp(geminiClient.getModelName(), "gemini-2.5-flash") == 0);
-    assert(strcmp(geminiClient.getModelShortName(), "2.5-FL") == 0);
     geminiClient.cycleModel();
     assert(strcmp(geminiClient.getModelName(), "gemini-2.5-flash-lite") == 0);
     assert(strcmp(geminiClient.getModelShortName(), "2.5-LT") == 0);
     geminiClient.cycleModel();
     assert(strcmp(geminiClient.getModelName(), "gemini-3.5-flash") == 0);
     assert(strcmp(geminiClient.getModelShortName(), "3.5-FL") == 0);
+    geminiClient.cycleModel();
+    assert(strcmp(geminiClient.getModelName(), "gemini-2.5-flash") == 0);
+    assert(strcmp(geminiClient.getModelShortName(), "2.5-FL") == 0);
+    geminiClient.cycleModel();
+    assert(strcmp(geminiClient.getModelName(), "gemini-flash-lite-latest") == 0);
+    assert(strcmp(geminiClient.getModelShortName(), "FL-LT") == 0);
 
     // Prompt building
     String prompt = geminiClient.buildPrompt("Play some jazz!");
     assert(prompt.indexOf("DJ Neko") != -1);
-    assert(prompt.indexOf("PLAY_TRACK") != -1);
-    assert(prompt.indexOf("SET_EQ") != -1);
     assert(prompt.indexOf("Play some jazz!") != -1);
-    assert(prompt.indexOf("gundam") != -1);
-    assert(prompt.indexOf("PLAY_ANIM") != -1);
+    assert(prompt.indexOf("function calls") != -1);
+    assert(prompt.indexOf("web_search") != -1);
 
     // Response parsing
     String emote, action, message;
@@ -267,6 +268,76 @@ int main() {
     assert(geminiClient.pollAsyncResult(asyncSuccess, aMsg, aEmote, aAct, aHeard) == true);
     assert(asyncSuccess == true);
     assert(geminiClient.isAsyncDone() == false);
+
+    // --- New OpenXtend-grade Mochi brain tests ---
+    std::cout << "[TEST] 4. Mochi JSON parser, multi-tool calls, fast-path, memory, notes, DSP & web fallback...\n";
+    // 4a. JSON parser skips thought:true and extracts multi-tool functionCalls + UTF-8 text
+    String apiSample = R"({"candidates":[{"content":{"parts":[
+        {"thought":true,"text":"internal reasoning"},
+        {"functionCall":{"name":"set_eq","args":{"preset":"BASS_BOOST"}}},
+        {"functionCall":{"name":"set_volume","args":{"level":80}}},
+        {"text":"Boom! \u266a Ready!"}
+    ]}}]})";
+    GeminiParsedTurn parsedTurn;
+    assert(GeminiClient::parseApiJson(apiSample, parsedTurn) == true);
+    assert(parsedTurn.callCount == 2);
+    assert(parsedTurn.calls[0].name == "set_eq");
+    assert(parsedTurn.calls[1].name == "set_volume");
+    assert(parsedTurn.text.indexOf("internal reasoning") == -1);
+    assert(parsedTurn.text.indexOf("Ready!") != -1);
+
+    // 4b. Offline fast-path (0 API calls)
+    String fpAct, fpReply, fpEmote;
+    assert(GeminiClient::tryMatchFastAction("bass boost!", fpAct, fpReply, fpEmote) == true);
+    assert(fpAct == "SET_EQ:BASS_BOOST");
+    assert(GeminiClient::tryMatchFastAction("chill mode", fpAct, fpReply, fpEmote) == true);
+    assert(fpAct == "MODE:CHILL");
+    assert(GeminiClient::tryMatchFastAction("Tell me a joke about space", fpAct, fpReply, fpEmote) == false);
+
+    // 4c. Cooldowns & tools JSON
+    assert(GeminiClient::computeCooldownMs(404, "not found") == 24UL * 60 * 60 * 1000);
+    assert(GeminiClient::computeCooldownMs(429, "Quota PerDay exceeded") == 2UL * 60 * 60 * 1000);
+    assert(GeminiClient::computeCooldownMs(429, "rate limit") == 60UL * 1000);
+    assert(strstr(GeminiClient::getToolsJson(), "web_search") != nullptr);
+    assert(strstr(GeminiClient::getToolsJson(), "activate_mode") != nullptr);
+    assert(strstr(GeminiClient::getToolsJson(), "set_crossfeed") != nullptr);
+
+    // 4d. Multi-turn memory TTL & rolling window
+    geminiClient.clearMemory();
+    geminiClient.addMemoryTurn(false, "u1", 1000);
+    geminiClient.addMemoryTurn(true, "m1", 1100);
+    assert(geminiClient.getMemoryCount(2000) == 2);
+    assert(geminiClient.getMemoryCount(200000) == 0); // expired past 3m TTL
+
+    // 4e. Notes persistence helper
+    geminiClient.clearNotes();
+    assert(geminiClient.saveNote("Try Lo-fi Jazz") == true);
+    assert(geminiClient.listNotesSummary().indexOf("Lo-fi Jazz") != -1);
+
+    // 4f. Free web search parsers
+    assert(GeminiClient::parseDuckDuckGoSnippet("{\"AbstractText\":\"ESP32-S3 is a dual-core MCU.\"}") == "ESP32-S3 is a dual-core MCU.");
+    String rss = "<rss><channel><item><title><![CDATA[India &amp; Australia Live]]></title></item><item><title>Second</title></item></channel></rss>";
+    assert(GeminiClient::parseRssHeadlines(rss, 2) == "India & Australia Live | Second");
+
+    // 4g. Silence trim + peak normalize + WAV Base64 header ("RIFF" -> "UklGR")
+    int16_t rawPcm[1000];
+    memset(rawPcm, 0, sizeof(rawPcm));
+    for (int i = 400; i < 600; i++) rawPcm[i] = 2000;
+    int16_t trimmed[1000];
+    size_t trimLen = 0;
+    GeminiClient::trimAndNormalizePcm(rawPcm, 1000, 1000, trimmed, trimLen, 120, 50);
+    assert(trimLen > 200 && trimLen < 400);
+    String wavB64 = GeminiClient::encodeWavBase64(trimmed, trimLen, 1000);
+    assert(wavB64.startsWith("UklGR"));
+
+    // 4h. Tool executor check
+    String tEmote;
+    GeminiToolCall call;
+    call.name = "activate_mode";
+    call.argsJson = "{\"mode\":\"CHILL\"}";
+    String tReply = geminiClient.executeToolCall(call, tEmote);
+    assert(tReply.indexOf("Chill") != -1);
+    assert(tEmote == "relaxed");
 
     std::cout << "  [PASS] GeminiClient prompt serialization, response parsing, and action execution verified.\n";
     std::cout << "\nAll AI Companion & AnimEngine Native Tests PASSED!\n";

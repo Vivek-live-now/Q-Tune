@@ -47,6 +47,11 @@ SpectrumAnalyzer::SpectrumAnalyzer() :
     sensitivity(VIS_SENS_NORMAL),
     active(false),
     micHardwareInitialized(false),
+    voiceRecording(false),
+    voiceRecBuf(nullptr),
+    voiceRecCount(0),
+    voiceDecimSum(0),
+    voiceDecimCount(0),
     peakLevel(0.0f),
     rmsLevel(0.0f),
     bassLevel(0.0f),
@@ -474,6 +479,32 @@ void SpectrumAnalyzer::sampleAudioStream() {
     detectVoicePitch();
 }
 
+void SpectrumAnalyzer::startVoiceRecording() {
+    if (!voiceRecBuf) {
+        if (psramFound()) {
+            voiceRecBuf = (int16_t*)ps_malloc(MAX_VOICE_SAMPLES * sizeof(int16_t));
+        }
+        if (!voiceRecBuf) {
+            voiceRecBuf = (int16_t*)malloc(MAX_VOICE_SAMPLES * sizeof(int16_t));
+        }
+    }
+    voiceRecCount = 0;
+    voiceDecimSum = 0;
+    voiceDecimCount = 0;
+    voiceRecording = (voiceRecBuf != nullptr);
+}
+
+void SpectrumAnalyzer::stopVoiceRecording() {
+    voiceRecording = false;
+}
+
+void SpectrumAnalyzer::clearVoiceRecording() {
+    voiceRecording = false;
+    voiceRecCount = 0;
+    voiceDecimSum = 0;
+    voiceDecimCount = 0;
+}
+
 void SpectrumAnalyzer::sampleMicrophone() {
     if (!micHardwareInitialized) {
         // Disconnect GPIO from previous state and configure as digital input
@@ -536,6 +567,18 @@ void SpectrumAnalyzer::sampleMicrophone() {
         if (pcm > 32767) pcm = 32767;
         if (pcm < -32768) pcm = -32768;
         pcmSamples[i] = (int16_t)pcm;
+        if (voiceRecording && voiceRecBuf && voiceRecCount < MAX_VOICE_SAMPLES) {
+            voiceDecimSum += pcm;
+            voiceDecimCount++;
+            if (voiceDecimCount >= 3) {
+                int32_t avg = voiceDecimSum / 3;
+                if (avg > 32767) avg = 32767;
+                if (avg < -32768) avg = -32768;
+                voiceRecBuf[voiceRecCount++] = (int16_t)avg;
+                voiceDecimSum = 0;
+                voiceDecimCount = 0;
+            }
+        }
         int16_t sample = (int16_t)(pcm >> 6);
         micBuffer[i] = sample;
         sum += sample;

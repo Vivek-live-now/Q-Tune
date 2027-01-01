@@ -736,6 +736,7 @@ void startMicListeningSession(const char* promptHint = nullptr) {
 
 #ifdef ARDUINO
     spectrumAnalyzer.start();
+    spectrumAnalyzer.startVoiceRecording();
 #endif
 }
 
@@ -750,7 +751,9 @@ void updateAICompanionMode() {
     if (aiSessionState == AI_SESSION_LISTENING) {
         if (evt == BTN_EVENT_CANCEL_PRESS || evt == BTN_EVENT_CANCEL_HOLD) {
 #ifdef ARDUINO
+            spectrumAnalyzer.stopVoiceRecording();
             spectrumAnalyzer.stop();
+            spectrumAnalyzer.clearVoiceRecording();
 #endif
             aiSessionState = AI_SESSION_IDLE;
             toastListening = false;
@@ -766,29 +769,38 @@ void updateAICompanionMode() {
         if (toastAudioLevel > aiSessionMaxRms) aiSessionMaxRms = toastAudioLevel;
 #endif
 
-        if (now - aiSessionStartTime >= 2000) {
+        // Allow up to 3.8s of real PCM16 voice capture, or tap OK to finish early
+        if (now - aiSessionStartTime >= 3800 || evt == BTN_EVENT_OK_PRESS) {
 #ifdef ARDUINO
+            spectrumAnalyzer.stopVoiceRecording();
             spectrumAnalyzer.stop();
+            const int16_t* recPcm = spectrumAnalyzer.getRecordedPcm();
+            size_t recCount = spectrumAnalyzer.getRecordedSampleCount();
+            bool hasVoice = (recPcm != nullptr && recCount > 0 && aiSessionMaxRms > 0.015f);
+#else
+            const int16_t* recPcm = nullptr;
+            size_t recCount = 0;
+            bool hasVoice = (aiSessionMaxRms > 0.015f);
 #endif
-            String query;
-            String userHeard;
-            if (aiPromptHint.length() > 0) {
-                query = aiPromptHint;
-                userHeard = aiPromptHint;
-            } else if (aiSessionMaxRms > 0.02f) {
-                userHeard = "Voice Input (" + String((int)(aiSessionMaxRms * 100)) + "% Mic)";
-                query = "User spoke into microphone (sound detected at " + String((int)(aiSessionMaxRms * 100)) + "% volume). Transcribe what was asked on the HEARD line and respond.";
-            } else {
-                userHeard = "Mic (Silent / No voice)";
-                query = "User activated microphone but no sound was heard. Give a cheerful companion greeting and tip.";
-            }
-
             toastListening = false;
-            showToast("Thinking...", 15000, false, userHeard);
-            aiCompanion.setMood(MOOD_THINKING, 15000);
-            aiSessionState = AI_SESSION_THINKING;
-            aiSessionStartTime = now;
-            geminiClient.askAsync(query.c_str());
+            if (aiPromptHint.length() > 0) {
+                showToast("Thinking...", 15000, false, aiPromptHint);
+                aiCompanion.setMood(MOOD_THINKING, 15000);
+                aiSessionState = AI_SESSION_THINKING;
+                aiSessionStartTime = now;
+                geminiClient.askAsync(aiPromptHint.c_str());
+            } else if (hasVoice) {
+                showToast("Thinking...", 15000, false, "Sending voice...");
+                aiCompanion.setMood(MOOD_THINKING, 15000);
+                aiSessionState = AI_SESSION_THINKING;
+                aiSessionStartTime = now;
+                geminiClient.askVoiceAsync(recPcm, recCount, SpectrumAnalyzer::VOICE_SAMPLE_RATE);
+            } else {
+                aiSessionState = AI_SESSION_IDLE;
+                showToast("Too quiet! Speak closer.", 2500);
+                aiCompanion.playAnim("shy", 2500);
+                if (aiWasAudioPlaying) audioPlayer.resume();
+            }
         }
     } else if (aiSessionState == AI_SESSION_THINKING) {
         if (evt == BTN_EVENT_CANCEL_PRESS || evt == BTN_EVENT_CANCEL_HOLD) {
@@ -1363,6 +1375,7 @@ void loop() {
     usbManager.loop();
     ledManager.loop();
     aiCompanion.update(0.033f);
+    geminiClient.tickTimers();
     wifiStreamer.update();
     powerManager.checkBatterySafety();
 
