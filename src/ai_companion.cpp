@@ -654,27 +654,39 @@ bool AICompanion::streamCloudVoice(const char* text) {
         return false;
     }
 
-    mp3dec_t mp3;
-    mp3dec_init(&mp3);
-    mp3dec_frame_info_t info;
+    // Heap/PSRAM-allocate decoder and PCM buffers to avoid overflowing the 8 KB loop() stack
+    const size_t MP3_BUF_SIZE = 4096;
+    mp3dec_t *mp3 = (mp3dec_t*)malloc(sizeof(mp3dec_t));
+    uint8_t *mp3Buffer = (uint8_t*)malloc(MP3_BUF_SIZE);
+    int16_t *pcmBuffer = (int16_t*)malloc(MINIMP3_MAX_SAMPLES_PER_FRAME * sizeof(int16_t));
+    int16_t *stereoBuf = (int16_t*)malloc(MINIMP3_MAX_SAMPLES_PER_FRAME * 2 * sizeof(int16_t));
+    if (!mp3 || !mp3Buffer || !pcmBuffer || !stereoBuf) {
+        free(mp3);
+        free(mp3Buffer);
+        free(pcmBuffer);
+        free(stereoBuf);
+        http.end();
+        client.stop();
+        return false;
+    }
 
-    uint8_t mp3Buffer[1024];
-    int16_t pcmBuffer[MINIMP3_MAX_SAMPLES_PER_FRAME];
+    mp3dec_init(mp3);
+    mp3dec_frame_info_t info;
     size_t bytesInBuffer = 0;
 
     audioPlayer.prepareForStream(24000);
 
     unsigned long tStart = millis();
     while (http.connected() && (stream->available() > 0 || bytesInBuffer > 0) && (millis() - tStart < 8000)) {
-        if (stream->available() > 0 && bytesInBuffer < sizeof(mp3Buffer) - 256) {
-            size_t bytesToRead = sizeof(mp3Buffer) - bytesInBuffer;
+        if (stream->available() > 0 && bytesInBuffer < MP3_BUF_SIZE - 512) {
+            size_t bytesToRead = MP3_BUF_SIZE - bytesInBuffer;
             size_t n = stream->readBytes(&mp3Buffer[bytesInBuffer], bytesToRead);
             bytesInBuffer += n;
         }
 
         if (bytesInBuffer < 16) break;
 
-        int samples = mp3dec_decode_frame(&mp3, mp3Buffer, (int)bytesInBuffer, pcmBuffer, &info);
+        int samples = mp3dec_decode_frame(mp3, mp3Buffer, (int)bytesInBuffer, pcmBuffer, &info);
         if (info.frame_bytes > 0) {
             bytesInBuffer -= info.frame_bytes;
             if (bytesInBuffer > 0) {
@@ -683,7 +695,6 @@ bool AICompanion::streamCloudVoice(const char* text) {
 
             if (samples > 0) {
                 if (info.channels == 1) {
-                    int16_t stereoBuf[MINIMP3_MAX_SAMPLES_PER_FRAME * 2];
                     for (int s = 0; s < samples; s++) {
                         stereoBuf[s * 2] = pcmBuffer[s];
                         stereoBuf[s * 2 + 1] = pcmBuffer[s];
@@ -703,6 +714,10 @@ bool AICompanion::streamCloudVoice(const char* text) {
         }
     }
 
+    free(stereoBuf);
+    free(pcmBuffer);
+    free(mp3Buffer);
+    free(mp3);
     http.end();
     client.stop();
     return true;

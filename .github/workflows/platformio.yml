@@ -5,9 +5,15 @@ on:
     branches:
       - main
       - '**'
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
 
 jobs:
@@ -31,6 +37,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/test_lyrics_native.cpp -o tests/test_lyrics_native
           ./tests/test_lyrics_native
+
+      - name: Build and run AI Companion host tests
+        run: |
+          g++ -std=c++17 -O2 -Iinclude -DHOST_TEST tests/test_ai_companion_host.cpp src/anim_engine.cpp src/ai_companion.cpp src/gemini_client.cpp -o tests/test_ai_companion_bin
+          ./tests/test_ai_companion_bin
 
       - name: Cache PlatformIO
         uses: actions/cache@v4

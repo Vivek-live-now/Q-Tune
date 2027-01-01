@@ -1620,6 +1620,7 @@ bool GeminiClient::askVoice(const int16_t* pcmSamples, size_t sampleCount, Strin
     if (!pcmSamples || sampleCount == 0) {
         return ask("Hello Mochi!", outMessage, outEmote, outAction);
     }
+    last_transcription[0] = '\0';
     int16_t* trimmed = (int16_t*)(psramFound() ? ps_malloc(sampleCount * sizeof(int16_t)) : malloc(sampleCount * sizeof(int16_t)));
     if (!trimmed) return ask("Hello Mochi!", outMessage, outEmote, outAction);
     size_t trimLen = 0;

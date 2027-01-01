@@ -721,6 +721,7 @@ void AudioPlayer::audioTaskFunction(void *param) {
             vTaskDelay(pdMS_TO_TICKS(15));
         }
     }
+    player->audioTaskHandle = NULL;
     vTaskDelete(NULL);
 }
 
@@ -742,8 +743,10 @@ void AudioPlayer::startAudioTask() {
 void AudioPlayer::stopAudioTask() {
     if (audioTaskHandle != NULL) {
         taskRunning = false;
-        vTaskDelay(pdMS_TO_TICKS(25));
-        audioTaskHandle = NULL;
+        // Wait for task self-exit so we never spawn a duplicate QAudioTask racing on I2S/decoder
+        for (int i = 0; i < 50 && audioTaskHandle != NULL; i++) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
     }
 }
 
